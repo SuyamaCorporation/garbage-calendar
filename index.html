@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ゴミ出しカレンダー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(135deg, #064e3b 0%, #047857 40%, #475569 100%); min-height: 100vh; }
+  .card { background: rgba(255,255,255,0.97); box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
+  .day-cell { min-height: 64px; transition: transform 0.15s; }
+  .day-cell.today { box-shadow: 0 0 0 3px #10b981 inset; }
+  .pop { animation: pop 0.4s ease-out; }
+  @keyframes pop { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+</style>
+</head>
+<body class="text-slate-800">
+<main class="max-w-5xl mx-auto p-4 md:p-8">
+  <header class="text-center mb-6">
+    <h1 class="text-3xl md:text-4xl font-extrabold text-white drop-shadow-lg">ゴミ出しカレンダー</h1>
+    <p class="text-white/90 mt-2 text-sm">曜日別ゴミ種別を設定して、今日と明日のゴミを一目で</p>
+  </header>
+
+  <section class="grid md:grid-cols-2 gap-4 mb-6">
+    <div class="card rounded-2xl p-5 pop" aria-label="今日のゴミ">
+      <h2 class="text-sm text-slate-500 mb-1">今日 (<span id="today-label"></span>)</h2>
+      <div id="today-trash" class="text-xl font-bold text-emerald-700"></div>
+    </div>
+    <div class="card rounded-2xl p-5 pop" aria-label="明日のゴミ">
+      <h2 class="text-sm text-slate-500 mb-1">明日 (<span id="tomorrow-label"></span>)</h2>
+      <div id="tomorrow-trash" class="text-xl font-bold text-slate-700"></div>
+    </div>
+  </section>
+
+  <section class="card rounded-2xl p-5 md:p-6 mb-6" aria-label="曜日別設定">
+    <h2 class="text-lg font-bold mb-3 text-emerald-700">曜日別設定</h2>
+    <div id="setting-grid" class="grid grid-cols-1 md:grid-cols-7 gap-2"></div>
+    <p class="text-xs text-slate-500 mt-3">タップで切替（複数選択可）。可燃=赤 / 不燃=灰 / プラ=黄 / 紙=緑 / 缶瓶=青 / 粗大=紫</p>
+  </section>
+
+  <section class="card rounded-2xl p-5 md:p-6" aria-label="月カレンダー">
+    <div class="flex justify-between items-center mb-3">
+      <button id="prev-month" class="px-3 py-1 rounded bg-slate-200 hover:bg-slate-300" aria-label="前月">◀</button>
+      <h2 id="cal-title" class="text-lg font-bold text-emerald-700"></h2>
+      <button id="next-month" class="px-3 py-1 rounded bg-slate-200 hover:bg-slate-300" aria-label="次月">▶</button>
+    </div>
+    <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-600 mb-1">
+      <div class="text-rose-500">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-sky-500">土</div>
+    </div>
+    <div id="cal-grid" class="grid grid-cols-7 gap-1"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const KEY = 'garbage-calendar:settings';
+  const DAYS = ['日','月','火','水','木','金','土'];
+  const TYPES = [
+    { key: '可燃', cls: 'bg-rose-500' },
+    { key: '不燃', cls: 'bg-slate-500' },
+    { key: 'プラ', cls: 'bg-amber-400' },
+    { key: '紙',   cls: 'bg-emerald-500' },
+    { key: '缶瓶', cls: 'bg-sky-500' },
+    { key: '粗大', cls: 'bg-purple-500' },
+  ];
+
+  const load = () => {
+    try { return JSON.parse(localStorage.getItem(KEY)) || defaultSet(); }
+    catch { return defaultSet(); }
+  };
+  const defaultSet = () => DAYS.map(() => []);
+  const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+
+  let settings = load();
+  let viewDate = new Date();
+  viewDate.setDate(1);
+
+  const $ = (id) => document.getElementById(id);
+
+  const typeBadge = (t) => {
+    const def = TYPES.find(x => x.key === t);
+    return `<span class="inline-block ${def ? def.cls : 'bg-slate-400'} text-white text-xs px-2 py-0.5 rounded-full mr-1">${t}</span>`;
+  };
+
+  const renderSettings = () => {
+    const html = DAYS.map((d, di) => {
+      const sel = settings[di] || [];
+      return `<div class="border rounded-lg p-2">
+        <div class="font-bold text-center mb-2 ${di === 0 ? 'text-rose-500' : di === 6 ? 'text-sky-500' : 'text-slate-700'}">${d}曜</div>
+        <div class="flex flex-wrap gap-1 justify-center">
+          ${TYPES.map(t => {
+            const on = sel.includes(t.key);
+            return `<button data-day="${di}" data-type="${t.key}" class="${on ? t.cls + ' text-white' : 'bg-slate-100 text-slate-400'} text-xs px-2 py-1 rounded-full hover:opacity-80" aria-label="${d}曜の${t.key}切替">${t.key}</button>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }).join('');
+    $('setting-grid').innerHTML = html;
+    $('setting-grid').querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const di = parseInt(btn.dataset.day);
+        const t = btn.dataset.type;
+        const arr = settings[di] || [];
+        const i = arr.indexOf(t);
+        if (i >= 0) arr.splice(i, 1); else arr.push(t);
+        settings[di] = arr;
+        save(settings);
+        renderSettings();
+        renderTodayTomorrow();
+        renderCalendar();
+      });
+    });
+  };
+
+  const renderTodayTomorrow = () => {
+    const now = new Date();
+    const tmr = new Date(now.getTime() + 86400000);
+    $('today-label').textContent = `${now.getMonth()+1}/${now.getDate()} ${DAYS[now.getDay()]}`;
+    $('tomorrow-label').textContent = `${tmr.getMonth()+1}/${tmr.getDate()} ${DAYS[tmr.getDay()]}`;
+    const todaySel = settings[now.getDay()] || [];
+    const tmrSel = settings[tmr.getDay()] || [];
+    $('today-trash').innerHTML = todaySel.length ? todaySel.map(typeBadge).join('') : '<span class="text-slate-400 text-base font-normal">なし</span>';
+    $('tomorrow-trash').innerHTML = tmrSel.length ? tmrSel.map(typeBadge).join('') : '<span class="text-slate-400 text-base font-normal">なし</span>';
+  };
+
+  const renderCalendar = () => {
+    const y = viewDate.getFullYear();
+    const m = viewDate.getMonth();
+    $('cal-title').textContent = `${y}年 ${m+1}月`;
+    const first = new Date(y, m, 1);
+    const last = new Date(y, m+1, 0);
+    const startPad = first.getDay();
+    const totalDays = last.getDate();
+    const today = new Date();
+    const isSameMonth = today.getFullYear() === y && today.getMonth() === m;
+
+    const cells = [];
+    for (let i = 0; i < startPad; i++) cells.push('<div></div>');
+    for (let d = 1; d <= totalDays; d++) {
+      const date = new Date(y, m, d);
+      const dow = date.getDay();
+      const types = settings[dow] || [];
+      const isToday = isSameMonth && today.getDate() === d;
+      const dotsHTML = types.map(t => {
+        const def = TYPES.find(x => x.key === t);
+        return `<span class="inline-block w-2 h-2 rounded-full ${def ? def.cls : 'bg-slate-400'}" title="${t}"></span>`;
+      }).join(' ');
+      const dayColor = dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-500' : 'text-slate-700';
+      cells.push(`<div class="day-cell border rounded-lg p-1 bg-white ${isToday ? 'today' : ''}">
+        <div class="text-xs font-bold ${dayColor}">${d}</div>
+        <div class="mt-1 flex flex-wrap gap-1">${dotsHTML}</div>
+      </div>`);
+    }
+    $('cal-grid').innerHTML = cells.join('');
+  };
+
+  $('prev-month').addEventListener('click', () => { viewDate.setMonth(viewDate.getMonth() - 1); renderCalendar(); });
+  $('next-month').addEventListener('click', () => { viewDate.setMonth(viewDate.getMonth() + 1); renderCalendar(); });
+
+  renderSettings();
+  renderTodayTomorrow();
+  renderCalendar();
+})();
+</script>
+</body>
+</html>
